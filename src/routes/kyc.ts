@@ -140,13 +140,22 @@ export async function screenAddressViaApi(
   endpoint: string;
   durationMs: number;
 }> {
-  const origin = baseUrl.trim().replace(/\/+$/, "");
-  if (!/^https?:\/\//i.test(origin)) {
-    throw new Error("Invalid SANCTIONS_API_URL");
+  let parsedBase: URL;
+  try {
+    parsedBase = new URL(baseUrl.trim());
+  } catch {
+    throw new Error("SANCTIONS_API_URL must be a valid https:// URL");
   }
+  if (parsedBase.protocol !== "https:" || parsedBase.username || parsedBase.password) {
+    throw new Error("SANCTIONS_API_URL must use an https:// origin without credentials");
+  }
+  const basePath = parsedBase.pathname.replace(/\/+$/, "");
+  const endpointUrl = new URL(parsedBase.origin);
+  endpointUrl.pathname = `${basePath}/v1/check/${encodeURIComponent(address.toLowerCase())}`;
+  endpointUrl.searchParams.set("only", "sanctions");
   const headers: Record<string, string> = { Accept: "application/json" };
   if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
-  const endpoint = `${origin}/v1/check/${encodeURIComponent(address.toLowerCase())}?only=sanctions`;
+  const endpoint = endpointUrl.toString();
   const start = Date.now();
   const resp = await fetch(endpoint, { headers, signal: AbortSignal.timeout(8_000) });
   if (!resp.ok) {
